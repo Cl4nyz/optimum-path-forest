@@ -1,0 +1,15 @@
+run_name: default
+seed: 42
+device: null
+batch_size: 64
+num_workers: 4
+prototype_ratio: 0.5
+modes: [finetune, no-finetune, random-init]
+datasets: [Flowers-102]
+features: [256, 512, 1024]
+repositories:
+  opfython: ../opfython
+  opforch: ../opforch
+paths: {checkpoints: checkpoints, reports: reports, output: output, datasets: datasets, custom_datasets: datasets/custom}
+experiments: {mst: true, cuopf_power_sweep: false, timing: false}
+timing: {runs: 1, warmups: 2, mode: finetune, datasets: null, features: [32, 64, 128], seeds: [42, 43], save_csv: true}
