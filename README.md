@@ -54,11 +54,11 @@ Choose one of the supplied configurations and run it from this directory:
 python main.py configs/timing.yaml
 ```
 
-Other ready-to-edit configurations are `configs/mst.yaml` and `configs/cuopf_power_sweep.yaml`. Set a distinct top-level `run_name` (for example `timing1` and `timing2`) when you want separate runs of the same type. Each name gets its own `runs/<run_name>/` checkpoints, reports, and output folder, so those runs do not overwrite one another. A rerun with the same `run_name` reuses checkpoints and existing reports and may overwrite result files; change the name for a clean independent run. Change `datasets`, `modes`, `features`, prototype ratio, run counts, and experiment switches in the YAML. The timing config compares OPForch, cuOPF, and OPFMST; it needs a GPU with RAPIDS installed. The MST and power sweep configs select their respective runners.
+Other ready-to-edit configurations are `configs/mst.yaml` and `configs/cuopf_power_sweep.yaml`. Set a distinct top-level `run_name` (for example `timing1` and `timing2`) to keep reports and experiment outputs from separate runs apart. Model checkpoints are shared across runs: the base model is keyed by dataset, and projected-model checkpoints are keyed by dataset and feature count. A rerun can therefore reuse compatible weights even when it has a different `run_name` or experiment type. Reports and result files remain under `runs/<run_name>/` and may be replaced when that same run name is reused. Change `datasets`, `modes`, `features`, prototype ratio, run counts, and experiment switches in the YAML. The timing config compares OPForch, cuOPF, and OPFMST; it needs a GPU with RAPIDS installed. The MST and power sweep configs select their respective runners.
 
 Torchvision downloads built-in datasets (such as Flowers-102) into `datasets/` the first time they are requested. The `Cysts` and `Eggs` datasets are not downloaded automatically: place the source images in the expected split layout under `datasets/custom/intestinal-parasites-datasets/` before selecting them.
 
-Checkpoints, reports, and benchmark output are grouped under `runs/<run_name>/`; downloaded datasets remain shared under `datasets/`. `run_name` defaults to `default`.
+Reports and benchmark output are grouped under `runs/<run_name>/`. Checkpoints use the shared path configured by `paths.checkpoints` (default: `checkpoints/`), with projected checkpoints under `<dataset>/projections/<features>-features/`. Downloaded datasets remain shared under `datasets/`. Relative `paths.checkpoints` values resolve from the repository root. `run_name` defaults to `default`.
 
 ## Project layout
 

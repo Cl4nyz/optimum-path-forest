@@ -27,8 +27,9 @@ def configure(values):
             sys.path.insert(0, str(resolved_repo))
     run_name = str(_CONFIG.get("run_name", "default"))
     run_root = _resolve(paths.get("runs", "runs")) / run_name
+    checkpoint_root = _resolve(paths.get("checkpoints", "checkpoints"))
     common = {
-        "CHECKPOINTS_PATH": run_root / paths.get("checkpoints", "checkpoints"),
+        "CHECKPOINTS_PATH": checkpoint_root,
         "REPORTS_PATH": run_root / paths.get("reports", "reports"),
         "OUTPUT_PATH": run_root / paths.get("output", "output"),
         "DOWNLOAD_PATH": _resolve(paths.get("datasets", "datasets")),
