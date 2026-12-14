@@ -10,7 +10,7 @@ from mst_opf import OPFClassifier as MSTOPFClassifier
 
 
 def cuopf(X, Y, prototype_indices, power=256, verbose=False):
-    """Run the power-based cuOPF experiment."""
+    """Fit the power-weighted SSSP OPF and return labels and path costs."""
     import cudf, cugraph
     X_local = X.detach().clone()
     dist_matrix = torch.cdist(X_local, X_local).triu(diagonal=1)
@@ -19,7 +19,11 @@ def cuopf(X, Y, prototype_indices, power=256, verbose=False):
 
     wmin = torch.min(weights, dim=0, keepdim=True)[0]
     wmax = torch.max(weights, dim=0, keepdim=True)[0]
-    weights = torch.pow((weights - wmin) / (wmax - wmin), power)
+    span = wmax - wmin
+    if span.item() == 0:
+        weights = torch.zeros_like(weights)
+    else:
+        weights = torch.pow((weights - wmin) / span, power)
     if torch.isinf(weights).any().item():
         raise ValueError("Infinite distance in cuOPF weights")
 
@@ -40,6 +44,7 @@ def cuopf(X, Y, prototype_indices, power=256, verbose=False):
     shortest_paths = shortest_paths[shortest_paths["vertex"] != dummy_node]
 
     predecessors = shortest_paths["predecessor"].to_pandas().values.tolist()
+    path_costs = shortest_paths["distance"].to_pandas().values.tolist()
     node_to_prototype = {int(p): int(p) for p in prototype_indices}
     labels = [0] * n_samples
 
@@ -56,7 +61,23 @@ def cuopf(X, Y, prototype_indices, power=256, verbose=False):
 
     if verbose:
         print(f"cuOPF power={power}: assigned {len(labels)} labels")
-    return labels
+    return labels, path_costs, float(wmin.item()), float(wmax.item())
+
+
+def cuopf_predict(X, X_train, train_labels, train_costs, wmin, wmax, power=256):
+    """Predict by the lowest accumulated SSSP cost plus query-edge weight."""
+    distances = torch.cdist(X, X_train)
+    span = wmax - wmin
+    if span == 0:
+        edge_costs = torch.zeros_like(distances)
+    else:
+        edge_costs = ((distances - wmin) / span).clamp_(0, 1).pow_(power)
+    total_costs = edge_costs + train_costs.to(
+        device=edge_costs.device, dtype=edge_costs.dtype
+    ).view(1, -1)
+    indices = torch.argmin(total_costs, dim=1)
+    labels = torch.as_tensor(train_labels, device=indices.device)
+    return labels[indices]
 
 
 def synchronize_devices():
@@ -140,21 +161,31 @@ def benchmark_opf_methods(
                 fit_fn = lambda: cuopf(
                     X_train, Y_train, prototype_indices, power=cuopf_power, verbose=False
                 )
-                predict_fn = lambda: prototype_labels[
-                    torch.argmin(torch.cdist(X_test, prototype_features), dim=1)
-                ]
+                predict_fn = lambda: cuopf_predict(
+                    X_test, X_train, cuopf_fit[0], cuopf_fit[1],
+                    cuopf_fit[2], cuopf_fit[3], power=cuopf_power
+                )
             else:
                 fit_fn = lambda: model.fit(X_train, Y_train)
                 predict_fn = lambda: model.predict(X_test)
 
             fit_result, fit_ms, fit_vram = _measure_gpu_callable(fit_fn)
+            if algorithm == "cuopf":
+                cuopf_fit = fit_result
 
             _clear_gpu_state()
             test_predictions, predict_ms, predict_vram = _measure_gpu_callable(predict_fn)
             if algorithm == "cuopf":
-                train_predictions = torch.as_tensor(fit_result)
+                train_predictions = torch.as_tensor(cuopf_fit[0])
+            elif algorithm == "opfmst":
+                # fit has already assigned each training node to its winning
+                # prototype; predict(X_train) would treat them as queries.
+                train_predictions = model.train_labels_
             else:
-                train_predictions = model.predict(X_train)
+                # The reference implementation stores the fitted labels in
+                # its subgraph. Its predict(X_train) is also an out-of-sample
+                # query and is not the fit result.
+                train_predictions = model.subgraph.pred_labels
 
             train_predictions = _flatten_labels(train_predictions)
             test_predictions = _flatten_labels(

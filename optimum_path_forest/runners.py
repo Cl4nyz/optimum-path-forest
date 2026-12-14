@@ -108,7 +108,9 @@ def run_cuopf_power_sweep():
                 for power in powers:
                     print(f"Running cuOPF with power={power}...")
                     try:
-                        predictions = cuopf(X_train, Y_train, prototype_indices, power=power)
+                        predictions, _, _, _ = cuopf(
+                            X_train, Y_train, prototype_indices, power=power
+                        )
                         records.append({
                             "Method": "cuopf",
                             "Power": power,
