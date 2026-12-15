@@ -4,14 +4,15 @@ device: null
 batch_size: 64
 num_workers: 4
 prototype_ratio: 0.5
-force_run: false
-modes: [finetune]
-datasets: [Flowers-102]
-features: [256, 512, 1024]
-powers: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
+force_run: true
+modes: [finetune, no-finetune, random-init]
+datasets: [Flowers-102, Cysts, Eggs, Random, PneumoniaMNIST, DermaMNIST, BloodMNIST, STL-10]
+features: [32, 64, 128]
+# powers: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
+powers: [1, 2, 4, 8, 16, 32, 64, 128]
 repositories:
   opfython: ../opfython
   opforch: ../opforch
-paths: {checkpoints: checkpoints, reports: reports, output: output, datasets: datasets, custom_datasets: datasets/custom}
+paths: {checkpoints: ../checkpoints, reports: ../reports, output: final_output, datasets: ../datasets, custom_datasets: ../datasets/custom}
 experiments: {mst: false, cuopf_power_sweep: true, timing: false}
 timing: {runs: 1, warmups: 2, mode: finetune, datasets: null, features: [32, 64, 128], seeds: [42, 43], save_csv: true}

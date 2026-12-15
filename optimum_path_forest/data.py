@@ -158,7 +158,21 @@ class ImageDataset(Dataset):
     def __init__(self, image_dir, transform=None):
         self.image_dir = image_dir
         self.transform = transform
-        self.image_paths = list(image_dir.glob("*.png"))
+        if not image_dir.is_dir():
+            raise FileNotFoundError(f"Dataset split directory was not found: {image_dir}")
+
+        # Custom datasets may contain JPEGs as well as PNGs. Keep discovery
+        # case-insensitive so an otherwise valid split does not appear empty.
+        supported_extensions = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
+        self.image_paths = sorted(
+            path for path in image_dir.iterdir()
+            if path.is_file() and path.suffix.lower() in supported_extensions
+        )
+        if not self.image_paths:
+            raise ValueError(
+                f"No supported images found in dataset split: {image_dir} "
+                f"(supported: {', '.join(sorted(supported_extensions))})"
+            )
 
     def __len__(self):
         return len(self.image_paths)

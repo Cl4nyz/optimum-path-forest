@@ -138,6 +138,7 @@ def train_complete(
         print(f"Best model loaded from checkpoint")
 
     # TODO: Guarantee csv is saved anyway even if train breaks
+    print(f"Path: {report_path}")
     if (report_path / f"training_report.csv").exists():
         history_df = pd.read_csv(report_path / f"training_report.csv")
         train["loss"] = history_df["train_loss"].tolist()

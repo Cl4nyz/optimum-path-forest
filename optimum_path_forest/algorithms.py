@@ -12,7 +12,9 @@ from mst_opf import OPFClassifier as MSTOPFClassifier
 def cuopf(X, Y, prototype_indices, power=256, verbose=False):
     """Fit the power-weighted SSSP OPF and return labels and path costs."""
     import cudf, cugraph
-    X_local = X.detach().clone()
+    # Keep the normalized power weights in float64 to reduce underflow at
+    # the large exponents used by the power sweep.
+    X_local = X.detach().to(dtype=torch.float64).clone()
     dist_matrix = torch.cdist(X_local, X_local).triu(diagonal=1)
     src, dst = torch.where(dist_matrix > 0)
     weights = dist_matrix[src, dst]
@@ -66,15 +68,17 @@ def cuopf(X, Y, prototype_indices, power=256, verbose=False):
 
 def cuopf_predict(X, X_train, train_labels, train_costs, wmin, wmax, power=256):
     """Predict by the lowest accumulated SSSP cost plus query-edge weight."""
-    distances = torch.cdist(X, X_train)
+    X_query = X.detach().to(dtype=torch.float64)
+    X_reference = X_train.detach().to(device=X_query.device, dtype=torch.float64)
+    distances = torch.cdist(X_query, X_reference)
     span = wmax - wmin
     if span == 0:
         edge_costs = torch.zeros_like(distances)
     else:
         edge_costs = ((distances - wmin) / span).clamp_(0, 1).pow_(power)
-    total_costs = edge_costs + train_costs.to(
-        device=edge_costs.device, dtype=edge_costs.dtype
-    ).view(1, -1)
+    train_costs = torch.as_tensor(train_costs, device=edge_costs.device,
+                                   dtype=torch.float64).view(1, -1)
+    total_costs = edge_costs + train_costs
     indices = torch.argmin(total_costs, dim=1)
     labels = torch.as_tensor(train_labels, device=indices.device)
     return labels[indices]

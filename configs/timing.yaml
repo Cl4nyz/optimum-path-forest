@@ -8,32 +8,32 @@ num_workers: 4
 prototype_ratio: 0.5
 force_run: false
 modes: [finetune]
-datasets: [Flowers-102]
+datasets: [Flowers-102, Cysts, Eggs, Random, PneumoniaMNIST, DermaMNIST, BloodMNIST, STL-10]
 features: [256, 512, 1024]
 powers: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
 repositories:
   opfython: ../opfython
   opforch: ../opforch
 paths:
-  checkpoints: checkpoints
-  reports: reports
-  output: output
-  datasets: datasets
-  custom_datasets: datasets/custom
+  checkpoints: ../checkpoints
+  reports: ../reports
+  output: final_output
+  datasets: ../datasets
+  custom_datasets: ../datasets/custom
 experiments:
   mst: false
   cuopf_power_sweep: false
   timing: true
 timing:
-  runs: 1
-  warmups: 2
+  runs: 3
+  warmups: 1
   mode: finetune
   datasets: null # null uses datasets above
   features: [32, 64, 128]
-  seeds: [42, 43]
+  seeds: [42, 100]
   save_csv: true
-  runs_output: output/opf_benchmark_runs.parquet
-  timings_output: output/opf_benchmark_timings.parquet
+  runs_output: final_output/opf_benchmark_runs.parquet
+  timings_output: final_output/opf_benchmark_timings.parquet
 sanity:
   enabled: false
   samples_per_split: 200

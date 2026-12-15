@@ -7,7 +7,6 @@ from . import runtime
 from .training import set_seed
 from .algorithms import (cuopf, _clear_gpu_state, _measure_gpu_callable, _flatten_labels, benchmark_opf_methods, OpforchSemiSupervisedOPF, MSTOPFClassifier)
 from .features import prepare_feature_splits, prepare_features, save_results
-from .opf_overrides.opfython import CustomSemiSupervisedOPF as OpfythonSemiSupervisedOPF
 
 
 def run_mst_experiment():
@@ -84,39 +83,60 @@ def run_mst_experiment():
 
 
 def run_cuopf_power_sweep():
+    result_path = REPORTS_PATH / "cuopf_power_sweep.csv"
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+    records = []
+    if result_path.exists() and not force_run:
+        records = pd.read_csv(result_path).to_dict("records")
+
     for mode in selected_modes:
         for ds_name in selected_datasets:
             for n_feat in n_features:
                 print(f"{'=' * 10} cuOPF power sweep | {mode} | {ds_name} | {n_feat} features {'=' * 10}")
+                set_seed(SEED)
+                already_done = any(
+                    row.get("Mode") == mode
+                    and row.get("Dataset") == ds_name
+                    and int(row.get("Features", -1)) == int(n_feat)
+                    for row in records
+                )
+                if already_done and not force_run:
+                    print(f"Skipping existing results for {mode} | {ds_name} | {n_feat} features")
+                    continue
+
                 X_train, Y_train, report_path = prepare_features(mode, ds_name, n_feat)
                 n_samples = Y_train.shape[0]
                 prototype_indices = torch.randperm(n_samples)[:int(n_samples * prototype_ratio)].tolist()
-                reference_opf = OpfythonSemiSupervisedOPF(
+                reference_opf = OpforchSemiSupervisedOPF(
                     distance="euclidean",
                     prototype_indices=prototype_indices,
                     pre_computed_distance=None,
                 )
                 reference_opf.fit(X_train, Y_train)
-                reference_labels = reference_opf.predict(X_train)
+                # Compare cuOPF's fitted labels with the labels assigned by
+                # the reference fit, not with predict(X_train), which treats
+                # training samples as out-of-sample queries.
+                reference_labels = reference_opf.subgraph.pred_labels.detach().cpu()
 
-                result_path = report_path / "opf_results.csv"
-                if result_path.exists() and not force_run:
-                    print(f"Skipping existing result: {result_path}")
-                    continue
-
-                records = []
+                sweep_records = []
                 for power in powers:
                     print(f"Running cuOPF with power={power}...")
                     try:
                         predictions, _, _, _ = cuopf(
                             X_train, Y_train, prototype_indices, power=power
                         )
-                        records.append({
+                        sweep_records.append({
                             "Method": "cuopf",
+                            "Mode": mode,
+                            "Dataset": ds_name,
+                            "Features": n_feat,
                             "Power": power,
                             "OPF_Acc": g.opf_accuracy(Y_train, predictions),
                             "OPF_Kappa": cohen_kappa_score(Y_train, predictions),
-                            "OPF_Match": (torch.tensor(predictions) == torch.tensor(reference_labels)).float().mean().item(),
+                            "OPF_Match": (
+                                torch.as_tensor(predictions).view(-1).cpu()
+                                == reference_labels.view(-1)
+                            ).float().mean().item(),
                         })
                     except ValueError as error:
                         print(f"Stopping power sweep: {error}")
@@ -124,6 +144,7 @@ def run_cuopf_power_sweep():
                     except Exception as error:
                         print(f"cuOPF failed at power={power}: {error}")
                         break
+                records.extend(sweep_records)
                 save_results(records, result_path)
 
 
